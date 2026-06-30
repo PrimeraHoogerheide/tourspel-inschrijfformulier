@@ -377,6 +377,35 @@
   .alert .icon{ font-size:20px; line-height:1; }
   .alert b{ display:block; margin-bottom:2px; }
 
+  /* #alert-success verschijnt als vaste toast bovenin het scherm — altijd zichtbaar,
+     ongeacht waar de klant op de pagina staat (de verzendknop staat onderaan, ver van
+     waar deze melding normaal in de paginastroom zou staan). */
+  #alert-success.show{
+    position: fixed;
+    top: 16px; left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 32px);
+    max-width: 640px;
+    z-index: 300;
+    box-shadow: var(--shadow-lg);
+    margin-bottom: 0;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    animation: toast-drop .25s ease-out;
+  }
+  @keyframes toast-drop{
+    from{ transform: translateX(-50%) translateY(-16px); opacity:0; }
+    to{ transform: translateX(-50%) translateY(0); opacity:1; }
+  }
+  .alert-close{
+    background:none; border:none; cursor:pointer; font-size:16px; line-height:1;
+    color: inherit; opacity:.6; padding:2px 4px; margin-left:auto; flex-shrink:0;
+  }
+  .alert-close:hover{ opacity:1; }
+  @media (max-width:560px){
+    #alert-success.show{ top:8px; width: calc(100% - 16px); }
+  }
+
   .email-fallback{
     display:none;
     background:#fff;
@@ -477,6 +506,7 @@
       <span id="alert-success-text">We hebben je inschrijving automatisch ontvangen. Je ontvangt hierna een betaalverzoek voor het totale inleggeld; <strong>je deelname is pas definitief zodra je dit betaalverzoek hebt ontvangen en betaald</strong>.</span>
       <div id="own-copy-pdf-wrap" style="margin-top:10px; display:none;"><a id="own-copy-pdf-link" href="#" class="btn-reopen-mail">Eigen kopie van je inschrijving downloaden (PDF)</a></div>
       </div>
+      <button type="button" id="alert-success-close" class="alert-close" aria-label="Melding sluiten">✕</button>
     </div>
     <div id="alert-error" class="alert error">
       <span class="icon">⚠️</span>
@@ -740,6 +770,7 @@
 
   var form = document.getElementById('tourspel-form');
   var alertSuccess = document.getElementById('alert-success');
+  var alertSuccessClose = document.getElementById('alert-success-close');
   var alertSuccessIcon = document.getElementById('alert-success-icon');
   var alertSuccessTitle = document.getElementById('alert-success-title');
   var alertSuccessText = document.getElementById('alert-success-text');
@@ -1304,7 +1335,7 @@
       alertSuccess.classList.add('show');
       emailFallback.classList.add('show');
       window.location.href = mailtoUrl;
-      alertSuccess.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      emailFallback.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
 
@@ -1325,7 +1356,7 @@
         if (!response.ok || json.status !== 'ok') throw new Error(json.message || 'Onbekende fout bij Apps Script');
         showAutoSuccess();
         alertSuccess.classList.add('show');
-        alertSuccess.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // Geen scroll nodig: de melding verschijnt als vaste toast, altijd zichtbaar.
         form.reset();
         resetRijtjesToDefault();
       });
@@ -1334,8 +1365,12 @@
       alertSuccess.classList.add('show');
       emailFallback.classList.add('show');
       window.location.href = mailtoUrl;
-      alertSuccess.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      emailFallback.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+  });
+
+  alertSuccessClose.addEventListener('click', function(){
+    alertSuccess.classList.remove('show');
   });
 
   btnCopyFallback.addEventListener('click', function(){
