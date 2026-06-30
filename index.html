@@ -474,7 +474,9 @@
     <div id="alert-success" class="alert success">
       <span class="icon" id="alert-success-icon">✅</span>
       <div><b id="alert-success-title">Bedankt voor je aanmelding voor het Tourspel Primera Niels van Elzakker.</b>
-      <span id="alert-success-text">We hebben je inschrijving automatisch ontvangen. Je ontvangt hierna een betaalverzoek voor het totale inleggeld; <strong>je deelname is pas definitief zodra je dit betaalverzoek hebt ontvangen en betaald</strong>.</span></div>
+      <span id="alert-success-text">We hebben je inschrijving automatisch ontvangen. Je ontvangt hierna een betaalverzoek voor het totale inleggeld; <strong>je deelname is pas definitief zodra je dit betaalverzoek hebt ontvangen en betaald</strong>.</span>
+      <div id="own-copy-pdf-wrap" style="margin-top:10px; display:none;"><a id="own-copy-pdf-link" href="#" class="btn-reopen-mail">Eigen kopie van je inschrijving downloaden (PDF)</a></div>
+      </div>
     </div>
     <div id="alert-error" class="alert error">
       <span class="icon">⚠️</span>
@@ -732,8 +734,8 @@
      CONFIG
      ----------------------------------------------------------- */
   var ORGANIZER_EMAIL = "info@primerahoogerheide.nl";
-  // Formspree-formulier "Tourspel 2026", gekoppeld aan info@primerahoogerheide.nl
-  var FORM_ENDPOINT = "https://formspree.io/f/xeeblnze";
+  // Vervang door je eigen Google Apps Script Webapp-URL (zie installatie-instructies, eindigt op /exec)
+  var APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxy8JJZlugJrSREG5pwKeN1qMSGmLtO6MVFS7Baci-_2S07SPCrJoeiX-3N1sCnmUGc/exec";
   var PRIJS_PER_RIJTJE = 2; // euro
 
   var form = document.getElementById('tourspel-form');
@@ -749,6 +751,8 @@
   var copyConfirm = document.getElementById('copy-confirm');
   var fallbackMailtoLink = document.getElementById('fallback-mailto-link');
   var fallbackPdfLink = document.getElementById('fallback-pdf-link');
+  var ownCopyPdfWrap = document.getElementById('own-copy-pdf-wrap');
+  var ownCopyPdfLink = document.getElementById('own-copy-pdf-link');
   var statRijtjes = document.getElementById('stat-rijtjes');
   var statBedrag = document.getElementById('stat-bedrag');
   var rijtjesContainer = document.getElementById('rijtjes-container');
@@ -1219,7 +1223,9 @@
       y += 16;
       doc.text('Totaal inleggeld: ' + payload['Totaal inleggeld'], marginX, y);
 
-      return doc.output('blob');
+      var dataUri = doc.output('datauristring');
+      var base64 = dataUri.substring(dataUri.indexOf(',') + 1);
+      return { blob: doc.output('blob'), base64: base64 };
     } catch (err){
       console.error('PDF genereren mislukt:', err);
       return null;
@@ -1227,17 +1233,18 @@
   }
 
   /* -----------------------------------------------------------
-     VERZENDEN — primair automatisch (Formspree), rechtstreeks naar
-     Primera Niels van Elzakker. Lukt dat onverwacht niet, dan opent
-     als achtervang het e-mailprogramma met alles al ingevuld, zodat
-     er nooit een aanmelding verloren gaat.
+     VERZENDEN — primair automatisch via een Google Apps Script-koppeling,
+     die TWEE e-mails verstuurt (bevestiging naar de deelnemer + melding
+     naar Primera), allebei met het ingevulde formulier als PDF-bijlage.
+     Lukt dat onverwacht niet (bijv. geen internet), dan opent als
+     allerlaatste achtervang het e-mailprogramma van de deelnemer zelf.
      ----------------------------------------------------------- */
   function showAutoSuccess(){
     alertSuccess.classList.remove('warning');
     alertSuccess.classList.add('success');
     alertSuccessIcon.textContent = '✅';
     alertSuccessTitle.textContent = 'Bedankt voor je aanmelding voor het Tourspel Primera Niels van Elzakker.';
-    alertSuccessText.innerHTML = 'We hebben je inschrijving automatisch ontvangen, samen met een ingevuld overzicht van je formulier als bijlage. Je ontvangt hierna een betaalverzoek voor het totale inleggeld; <strong>je deelname is pas definitief zodra je dit betaalverzoek hebt ontvangen en betaald</strong>.';
+    alertSuccessText.innerHTML = 'We hebben je inschrijving automatisch ontvangen en je krijgt zo een bevestigingsmail met je ingevulde formulier als bijlage. Je ontvangt hierna een betaalverzoek voor het totale inleggeld; <strong>je deelname is pas definitief zodra je dit betaalverzoek hebt ontvangen en betaald</strong>.';
   }
 
   function showFallbackNotice(){
@@ -1245,7 +1252,8 @@
     alertSuccess.classList.add('warning');
     alertSuccessIcon.textContent = '✉️';
     alertSuccessTitle.textContent = 'We konden je aanmelding niet automatisch versturen.';
-    alertSuccessText.innerHTML = 'Geen probleem: je e-mailprogramma is net geopend met alles al ingevuld. Verstuur die e-mail zelf om je aanmelding compleet te maken, of gebruik de kopieerbare tekst hieronder.';
+    alertSuccessText.innerHTML = 'Geen probleem: je e-mailprogramma is net geopend met alles al ingevuld. Download eerst het PDF-formulier hieronder, voeg het toe als bijlage, en verstuur die e-mail zelf om je aanmelding compleet te maken.';
+    ownCopyPdfWrap.style.display = 'none';
   }
 
   form.addEventListener('submit', function(e){
@@ -1274,33 +1282,53 @@
     fallbackBodyEl.value = body;
     fallbackMailtoLink.setAttribute('href', mailtoUrl);
 
-    var pdfBlob = buildFilledFormPdf(payload);
+    var pdfResult = buildFilledFormPdf(payload);
     var pdfFilename = 'Inschrijfformulier-Tourspel2026-' + val('voornaam') + '-' + val('achternaam') + '.pdf';
-    if (pdfBlob){
-      var pdfUrl = URL.createObjectURL(pdfBlob);
+
+    if (pdfResult){
+      var pdfUrl = URL.createObjectURL(pdfResult.blob);
       fallbackPdfLink.setAttribute('href', pdfUrl);
       fallbackPdfLink.setAttribute('download', pdfFilename);
       fallbackPdfLink.style.display = '';
+      ownCopyPdfLink.setAttribute('href', pdfUrl);
+      ownCopyPdfLink.setAttribute('download', pdfFilename);
+      ownCopyPdfWrap.style.display = '';
     } else {
       fallbackPdfLink.style.display = 'none';
+      ownCopyPdfWrap.style.display = 'none';
     }
 
-    // FormData (multipart) i.p.v. JSON, zodat het ingevulde-formulier-PDF als bijlage meekan
-    var formData = new FormData();
-    Object.keys(payload).forEach(function(key){ formData.append(key, payload[key]); });
-    if (pdfBlob) formData.append('ingevuld_formulier', pdfBlob, pdfFilename);
-
-    fetch(FORM_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Accept': 'application/json' },
-      body: formData
-    }).then(function(response){
-      if (!response.ok) throw new Error('Formspree gaf een foutmelding (' + response.status + ')');
-      showAutoSuccess();
+    if (!pdfResult || APPS_SCRIPT_URL.indexOf('PLAK_HIER') === 0){
+      // Geen PDF kunnen maken, of de koppeling is nog niet ingesteld: direct naar de achtervang
+      showFallbackNotice();
       alertSuccess.classList.add('show');
+      emailFallback.classList.add('show');
+      window.location.href = mailtoUrl;
       alertSuccess.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      form.reset();
-      resetRijtjesToDefault();
+      return;
+    }
+
+    // text/plain i.p.v. application/json voorkomt een CORS-preflight-verzoek,
+    // wat Google Apps Script Webapps niet ondersteunen.
+    fetch(APPS_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        customerEmail: val('email'),
+        customerName: val('voornaam') + ' ' + val('achternaam'),
+        subject: subject,
+        pdfBase64: pdfResult.base64,
+        pdfFilename: pdfFilename
+      })
+    }).then(function(response){
+      return response.json().then(function(json){
+        if (!response.ok || json.status !== 'ok') throw new Error(json.message || 'Onbekende fout bij Apps Script');
+        showAutoSuccess();
+        alertSuccess.classList.add('show');
+        alertSuccess.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        form.reset();
+        resetRijtjesToDefault();
+      });
     }).catch(function(){
       showFallbackNotice();
       alertSuccess.classList.add('show');
